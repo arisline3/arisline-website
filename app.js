@@ -1239,6 +1239,9 @@ async function initialize() {
     sales = parseSales(await response.text());
     if (!sales.length) throw new Error("The sales CSV has no usable data rows.");
     document.getElementById("dataset-total").textContent = `${whole(sales.length)} recorded sales`;
+    document.getElementById("hero-city-count").textContent = whole(new Set(sales.map(row => row.city)).size);
+    document.getElementById("hero-campus-count").textContent = whole(new Set(sales.map(row => row.campus)).size);
+    document.getElementById("hero-price-count").textContent = whole(sales.filter(row => validPrice(row.price)).length);
     populateControls(sales);
     attachEvents();
     initializeFixedQuestions(sales);
