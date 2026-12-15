@@ -1,51 +1,47 @@
-# [Your site's title]
+# The Campus Market
 
-## Start here (delete this section before you submit)
-
-This repository is your starting point for the Home Sales case. It already holds the dataset, its description sheet, project instructions for your AI coding agent, and outlines of the README and agent log that the case asks for.
-
-1. **Turn on GitHub Pages.** In this repository, open **Settings**, then **Pages**. Under "Build and deployment," set **Source** to **GitHub Actions**. GitHub may suggest workflows to add. Skip them: this repository already has one, `.github/workflows/pages.yml`.
-2. **Publish for the first time.** Open the **Actions** tab, choose **Publish site to GitHub Pages** in the sidebar, click **Run workflow**, then click **Run workflow** again to confirm. If the tab already shows a failed run from when you created the repository, that's expected: Pages wasn't turned on yet. When the new run shows a green check, your site is at `https://your-username.github.io/your-repo-name/`. It shows a placeholder page until you replace `index.html`.
-
-    From then on, every push to the main branch publishes the site within a few minutes. If the live site doesn't show a change, open the **Actions** tab. A red X means the publish failed, and the run's log says why.
-3. **Open the repository in your AI coding agent.** Its project instructions are in `AGENTS.md`. If your agent reads its instructions from a file with a different name, check its documentation and copy `AGENTS.md` to that name. Add to the instructions as you learn what your agent needs.
-4. **Read `docs/data_description_sheet.md`** before you ask the agent for any analysis.
-5. **Build in small steps,** as the setup guide describes. Add an entry to `AGENT_LOG.md` each time you work with the agent.
-6. **Fill in every section below** before you submit.
-
-| Path | What it is |
-|---|---|
-| `index.html` | A placeholder page. Replace it with your site. |
-| `data/college_town_home_sales.csv` | The dataset, version 1.0: 35,442 rows. Your site reads this file. |
-| `data/college_town_home_sales.xlsx`, `.sqlite`, `.duckdb`, `.parquet` | The same data in Excel, SQLite, DuckDB and Parquet formats, with identical values |
-| `docs/data_description_sheet.md` | What every column means, and five problems in the data |
-| `AGENTS.md` | Project instructions for your AI coding agent |
-| `AGENT_LOG.md` | Your agent log |
-| `scripts/` | Scripts that make smaller data files for the site |
-| `.github/workflows/pages.yml` | Publishes the site to GitHub Pages each time you push to main. It publishes your files as they are. If you switch to a framework that needs a build step, have your agent update it. |
-
-Don't edit any of the five dataset files. Your site needs only the CSV file. The other formats make it easier to check numbers a second way, for example with a pivot table in Excel or a SQL query on the SQLite file. In SQLite and DuckDB, the table is named `home_sales`.
-
-## What this site is for
-
-_Replace this line with your site's question and audience, or a short description of the site._
+A public, static analysis website for the College-town home sales dataset. It answers ten business questions about city and campus-area prices, sale timing, property taxes, and campus distance, with an interactive exploration area and a methods section.
 
 ## Live site
 
-https://your-username.github.io/your-repo-name/
+https://arisline3.github.io/arisline-website/
 
-## Data notes
+## What is on the site
 
-_Replace this line. Say which rows you left out and why, and how each figure on the site is defined. "Five things that will bite you" in the description sheet lists the problems to cover._
+- **Q1–Q6:** fixed comparisons computed from the full dataset under each question's stated scope.
+- **Q7–Q10:** interactive answers recalculated from the selected bedroom count, price interval, city/year, or campus/budget settings.
+- **Explore:** filters for campus area, city, sale year, bedrooms, inclusive price range, campus distance, garage, basement, and fireplace; a median-coordinate city map; key numbers; a sortable table; and two-city comparison.
+- **Insights:** a measured example of how impossible prices affect means and rankings, and the researcher's reflection on using a coding agent.
+- **Data & methods:** price rules, date handling, missing-value treatment, campus assignment, and the dataset citation.
 
-## Tools we used
+The site uses plain HTML, CSS, and JavaScript. The browser reads the original CSV directly; no build step or generated data file is required. The map places cities at the medians of their recorded sale coordinates, not at campus landmarks.
 
-_Replace this line with your AI coding agent or agents, and any libraries and other tools you used._
+## Data notes and definitions
+
+For standard price analyses, a valid sale price is **$1,000 through $5,000,000 inclusive**. Q2 explicitly uses all rows. Q3 compares all rows with the inclusive $10,000–$5,000,000 range. Q9 uses every row with a recorded sale date, regardless of price.
+
+Days on market is `contract_date - list_date`; a row without either date is not used in a DOM median. Q6 sums tax and sale prices over the same rows: valid sale price, annual tax greater than zero, and annual tax less than 10% of the sale price. Blank garage, basement, and fireplace values are treated as Unknown in the filters. Other missing values are excluded only from calculations that need them.
+
+The collection source reports values that have not been independently verified against county records. Addresses are not unique; the site retains each sale row and does not deduplicate by address.
+
+## Independently check the calculations
+
+Run the standard-library Python reference script from the repository root:
+
+```sh
+python3 scripts/analyze_home_sales.py
+```
+
+It reads `data/college_town_home_sales.csv` as text, independently calculates Q1–Q6 and P1, and prints JSON with reproducible example settings for Q7–Q10 (3 bedrooms; $300,000–$600,000; Gainesville in 2025; and Purdue, $500,000 maximum, at least 3 bedrooms). No generated values are hard-coded into the website.
+
+## Publishing
+
+GitHub Pages publishes the repository root using `.github/workflows/pages.yml`. The workflow runs on pushes to `main`; merge changes into `main` for the public site to update. Configure **Settings → Pages → Build and deployment → Source: GitHub Actions**.
 
 ## Citation
 
 College-town home sales dataset, version 1.0 (2026). University of Illinois-Deloitte Foundation Center for Business Emerging Technologies. Data collected March 2026.
 
-## Who did what
+## Tools
 
-_For teams: replace this line with each member's name and what they did. If you worked alone, delete this section._
+Plain HTML, CSS, and JavaScript; DM Sans and DM Serif Display from Google Fonts; Python 3 standard library for independent verification.
