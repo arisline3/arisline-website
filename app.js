@@ -217,34 +217,25 @@ function niceMoneyTick(value) {
 }
 
 function horizontalBars(items, config) {
-  const width = 1000;
-  const rowHeight = 31;
-  const top = 38;
-  const bottom = 54;
-  const height = top + rowHeight * items.length + bottom;
-  const left = 205;
-  const right = 115;
-  const plotWidth = width - left - right;
   const maximum = config.max ?? Math.max(...items.map(item => item.value), 1);
   const scaleMax = maximum * 1.12 || 1;
-  let svg = svgStart(config.title, config.description, `0 0 ${width} ${height}`);
-  svg += `<text class="axis-label" x="${left + plotWidth / 2}" y="19" text-anchor="middle">${escapeXml(config.axisTitle)}</text>`;
-  for (let tick = 0; tick <= 4; tick += 1) {
-    const value = scaleMax * tick / 4;
-    const x = left + plotWidth * tick / 4;
-    svg += `<line class="grid-line" x1="${x}" y1="${top - 5}" x2="${x}" y2="${height - bottom + 2}"/>`;
-    svg += `<text class="tick-label" x="${x}" y="${height - bottom + 21}" text-anchor="middle">${escapeXml(config.tickFormat(value))}</text>`;
-  }
-  items.forEach((item, index) => {
-    const y = top + index * rowHeight;
-    const barWidth = Math.max(0, (item.value / scaleMax) * plotWidth);
-    const fillClass = config.highlight && config.highlight(item) ? "bar-mark bar-highlight" : "bar-mark";
-    svg += `<text class="chart-place" x="${left - 12}" y="${y + 15}" text-anchor="end">${escapeXml(item.label)}</text>`;
-    svg += `<rect class="${fillClass}" x="${left}" y="${y + 2}" width="${barWidth}" height="15" rx="4"><title>${escapeXml(item.label)}: ${escapeXml(config.valueFormat(item.value))}</title></rect>`;
-    svg += `<text class="bar-value" x="${left + plotWidth + 9}" y="${y + 15}">${escapeXml(config.valueFormat(item.value))}</text>`;
-  });
-  svg += `<text class="axis-label" x="${left + plotWidth / 2}" y="${height - 8}" text-anchor="middle">${escapeXml(config.axisTitle)}</text></svg>`;
-  return figure(config.title, config.subtitle, svg);
+  const ticks = Array.from({ length: 5 }, (_, index) => config.tickFormat(scaleMax * index / 4));
+  const rows = items.map(item => {
+    const value = Number.isFinite(item.value) ? item.value : 0;
+    const width = Math.max(0, value / scaleMax * 100);
+    const highlighted = config.highlight && config.highlight(item);
+    return `<div class="bar-chart-row" role="listitem">
+      <div class="bar-row-meta"><span class="bar-row-label">${escapeHtml(item.label)}</span><strong>${escapeHtml(config.valueFormat(item.value))}</strong></div>
+      <div class="bar-track" aria-hidden="true"><span class="bar-fill${highlighted ? " bar-fill-highlight" : ""}" style="width:${width.toFixed(2)}%" title="${escapeHtml(item.label)}: ${escapeHtml(config.valueFormat(item.value))}"></span></div>
+    </div>`;
+  }).join("");
+  const axis = ticks.map(tick => `<span>${escapeHtml(tick)}</span>`).join("");
+  return figure(config.title, config.subtitle, `<div class="bar-chart" role="list" aria-label="${escapeHtml(config.description)}">
+    <div class="bar-chart-axis-title">${escapeHtml(config.axisTitle)}</div>
+    <div class="bar-chart-rows">${rows}</div>
+    <div class="bar-axis-values" aria-hidden="true">${axis}</div>
+    <div class="bar-chart-axis-title">${escapeHtml(config.axisTitle)}</div>
+  </div>`);
 }
 
 function scatterChart(items) {
@@ -283,13 +274,13 @@ function scatterChart(items) {
 }
 
 function slopeChart(items, config) {
-  const width = 1040;
-  const rowGap = 31;
-  const top = 45;
+  const width = 860;
+  const rowGap = 44;
+  const top = 47;
   const bottom = 46;
   const height = top + rowGap * items.length + bottom;
-  const x1 = 300;
-  const x2 = 735;
+  const x1 = 240;
+  const x2 = 570;
   let svg = svgStart(config.title, config.description, `0 0 ${width} ${height}`);
   svg += `<text class="axis-label" x="${x1}" y="22" text-anchor="middle">${escapeXml(config.leftTitle)}</text><text class="axis-label" x="${x2}" y="22" text-anchor="middle">${escapeXml(config.rightTitle)}</text>`;
   items.forEach((item, index) => {
@@ -309,8 +300,8 @@ function slopeChart(items, config) {
 function changeChart(items) {
   const width = 1000;
   const height = 500;
-  const left = 64;
-  const right = 190;
+  const left = 96;
+  const right = 28;
   const top = 35;
   const bottom = 67;
   const plotW = width - left - right;
@@ -320,7 +311,7 @@ function changeChart(items) {
   const max = Math.ceil(Math.max(...values) / 100_000) * 100_000;
   const y = value => top + (max - value) / Math.max(1, max - min) * plotH;
   const x1 = left + 100;
-  const x2 = left + plotW - 100;
+  const x2 = left + plotW - 25;
   let svg = svgStart("Campus-area median sale prices in 2024 and 2025", "Lines connect each campus area's median price in 2024 to its median price in 2025. All values use the standard price rule.", `0 0 ${width} ${height}`);
   for (let tick = 0; tick <= 4; tick += 1) {
     const value = min + (max - min) * tick / 4;
@@ -336,10 +327,9 @@ function changeChart(items) {
     const colorTitle = item.change < 0 ? "Decrease" : item.change === maxIncrease ? "Largest increase" : "Increase";
     svg += `<line class="${lineClass}" x1="${x1}" y1="${y(item.median2024)}" x2="${x2}" y2="${y(item.median2025)}"><title>${escapeXml(item.campus)}: ${currency(item.median2024)} in 2024 to ${currency(item.median2025)} in 2025, ${percentage(item.change)} (${colorTitle})</title></line>`;
     svg += `<circle class="slope-dot" cx="${x1}" cy="${y(item.median2024)}" r="4"/><circle class="slope-dot" cx="${x2}" cy="${y(item.median2025)}" r="4"/>`;
-    svg += `<text class="chart-place" x="${x2 + 12}" y="${y(item.median2025) + 4}">${escapeXml(shortCampus(item.campus))} · ${percentage(item.change)}</text>`;
   }
-  svg += `<text class="axis-label" transform="translate(16 ${top + plotH / 2}) rotate(-90)" text-anchor="middle">Median sale price (USD)</text></svg>`;
-  return figure("Median price change by campus area", "Each line connects 2024 and 2025 medians. Accent lines mark the largest increase and decreases.", svg);
+  svg += `<text class="axis-label" x="${left + plotW / 2}" y="${height - 7}" text-anchor="middle">Sale year</text></svg>`;
+  return figure("Median price change by campus area", "Each line connects 2024 and 2025 medians; hover or focus a line for its campus and exact values. The table below labels every line.", svg);
 }
 
 function shortCampus(campus) {

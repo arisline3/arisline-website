@@ -242,6 +242,18 @@ tbody tr:last-child td { border-bottom: 0; }
 .chart-figure figcaption strong { font-size: 0.83rem; }
 .chart-figure figcaption span { color: var(--muted); font-size: 0.71rem; text-align: right; }
 .chart-svg { display: block; width: 100%; height: auto; overflow: visible; font-family: "DM Sans", sans-serif; }
+.bar-chart { display: grid; gap: 7px; }
+.bar-chart-axis-title { color: var(--ink); font-size: 0.7rem; font-weight: 750; text-align: center; }
+.bar-chart-rows { display: grid; gap: 9px; }
+.bar-chart-row { display: grid; gap: 3px; }
+.bar-row-meta { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; min-width: 0; }
+.bar-row-label { overflow: hidden; color: var(--ink); font-size: 0.76rem; text-overflow: ellipsis; white-space: nowrap; }
+.bar-row-meta strong { color: var(--ink); font-size: 0.76rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bar-track { height: 10px; overflow: hidden; border-radius: 99px; background-color: var(--chart-grid); background-image: linear-gradient(to right, transparent calc(25% - 0.5px), var(--surface) calc(25% - 0.5px), var(--surface) calc(25% + 0.5px), transparent calc(25% + 0.5px), transparent calc(50% - 0.5px), var(--surface) calc(50% - 0.5px), var(--surface) calc(50% + 0.5px), transparent calc(50% + 0.5px), transparent calc(75% - 0.5px), var(--surface) calc(75% - 0.5px), var(--surface) calc(75% + 0.5px), transparent calc(75% + 0.5px)); }
+.bar-fill { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+.bar-fill-highlight { background: var(--highlight); }
+.bar-axis-values { display: flex; justify-content: space-between; gap: 5px; color: var(--muted); font-size: 0.67rem; font-variant-numeric: tabular-nums; }
+.bar-axis-values span { white-space: nowrap; }
 .chart-svg text { fill: var(--muted); }
 .chart-svg .axis-label { fill: var(--ink); font-size: 12px; font-weight: 700; }
 .chart-svg .tick-label { font-size: 11px; }
@@ -323,8 +335,13 @@ code { color: var(--accent); font-family: ui-monospace, SFMono-Regular, Menlo, m
   .chart-container { padding: 8px 6px 5px; }
   .chart-figure figcaption { display: block; }
   .chart-figure figcaption span { display: block; margin-top: 3px; text-align: left; }
-  .chart-svg .chart-place, .chart-svg .bar-value, .chart-svg .tick-label { font-size: 13px; }
-  .chart-svg .axis-label { font-size: 13px; }
+  .chart-svg .chart-place, .chart-svg .bar-value, .chart-svg .tick-label { font-size: 28px; }
+  .chart-svg .axis-label { font-size: 30px; }
+  .bar-chart { gap: 6px; }
+  .bar-chart-rows { gap: 11px; }
+  .bar-chart-axis-title { font-size: 0.72rem; }
+  .bar-row-label, .bar-row-meta strong { font-size: 0.78rem; }
+  .bar-track { height: 11px; }
   .methods-grid { grid-template-columns: 1fr; }
   .table-scroll { overflow: visible; }
   .data-table, .sortable-table { display: block; width: 100%; }
