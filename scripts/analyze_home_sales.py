@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "data" / "college_town_home_sales.csv"
-LOW_PRICE = 1_000
+LOW_PRICE = 10_000
 HIGH_PRICE = 5_000_000
 
 
@@ -30,7 +30,8 @@ def eligible_price(row):
 def group_rows(rows, field):
     groups = defaultdict(list)
     for row in rows:
-        groups[row[field]].append(row)
+        key = f"{row['city']}, {row['state']}" if field == "city" else row[field]
+        groups[key].append(row)
     return groups
 
 
@@ -90,7 +91,7 @@ q3_all = sorted(
 q3_rule = sorted(
     ((city, statistics.mean(int(row["sale_price"]) for row in rows))
      for city, rows in group_rows(
-         [row for row in sales if 10_000 <= int(row["sale_price"]) <= HIGH_PRICE],
+         [row for row in sales if LOW_PRICE <= int(row["sale_price"]) <= HIGH_PRICE],
          "city",
      ).items()),
     key=lambda item: (-item[1], item[0]),
@@ -126,7 +127,7 @@ for campus, rows in group_rows(valid_sales, "university").items():
 q4.sort(key=lambda result: (-result["change_pct"], result["campus"]))
 
 q5_groups = defaultdict(list)
-for row in sales:
+for row in valid_sales:
     if row["list_date"] and row["contract_date"]:
         days = (datetime.date.fromisoformat(row["contract_date"])
                 - datetime.date.fromisoformat(row["list_date"])).days
@@ -161,7 +162,7 @@ q6.sort(key=lambda result: (-result["rate_pct"], result["campus"]))
 sample_q7_groups = defaultdict(list)
 for row in valid_sales:
     if int(row["beds"]) == 3:
-        sample_q7_groups[row["city"]].append(int(row["sale_price"]))
+        sample_q7_groups[f"{row['city']}, {row['state']}"].append(int(row["sale_price"]))
 sample_q7 = sorted(
     [
         {"city": city, "sales": len(city_prices), "median": median(city_prices)}
@@ -176,7 +177,7 @@ for row in sales:
     if 300_000 <= price <= min(600_000, HIGH_PRICE) and row["list_date"] and row["contract_date"]:
         days = (datetime.date.fromisoformat(row["contract_date"])
                 - datetime.date.fromisoformat(row["list_date"])).days
-        sample_q8_groups[row["city"]].append(days)
+        sample_q8_groups[f"{row['city']}, {row['state']}"].append(days)
 sample_q8 = sorted(
     [
         {"city": city, "sales": len(days), "median_days": median(days)}
@@ -187,7 +188,8 @@ sample_q8 = sorted(
 
 sample_q9_rows = [
     row for row in sales
-    if row["city"] == "Gainesville" and year_of(row) == "2025" and row["sale_date"]
+    if row["city"] == "Gainesville" and row["state"] == "FL"
+    and year_of(row) == "2025" and row["sale_date"]
 ]
 sample_q9 = {
     f"{month:02}": Counter(row["sale_date"][5:7] for row in sample_q9_rows).get(f"{month:02}", 0)
@@ -214,7 +216,7 @@ largest_gap = q2[0]
 output = {
     "source": str(SOURCE.relative_to(ROOT)),
     "rows": len(sales),
-    "cities": len({row["city"] for row in sales}),
+    "cities": len({(row["city"], row["state"]) for row in sales}),
     "campuses": len({row["university"] for row in sales}),
     "price_rule": {"minimum": LOW_PRICE, "maximum": HIGH_PRICE, "inclusive": True},
     "q1": q1,
@@ -225,7 +227,7 @@ output = {
     "q5": q5,
     "q6": q6,
     "p1_price_quality": {
-        "below_1000": len(below_floor),
+        "below_10000": len(below_floor),
         "above_5000000": len(above_ceiling),
         "maximum_price": max(prices),
         "all_rows_median": median(prices),

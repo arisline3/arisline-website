@@ -1,5 +1,5 @@
 const DATA_URL = "data/college_town_home_sales.csv";
-const PRICE_MIN = 1_000;
+const PRICE_MIN = 10_000;
 const PRICE_MAX = 5_000_000;
 const US_STATES = {
   CA: "California", FL: "Florida", GA: "Georgia", IA: "Iowa", IL: "Illinois",
@@ -110,6 +110,11 @@ function median(values) {
   return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 }
 
+function tied(a, b) {
+  return Number.isFinite(a) && Number.isFinite(b)
+    && Math.abs(a - b) <= Number.EPSILON * Math.max(1, Math.abs(a), Math.abs(b)) * 8;
+}
+
 function mean(values) {
   return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
 }
@@ -128,11 +133,16 @@ function groupBy(rows, keyFn) {
   return groups;
 }
 
+function cityKey(row) {
+  return `${row.city}, ${row.state}`;
+}
+
 function cityGroups(rows, options = {}) {
-  return [...groupBy(rows, row => row.city)].map(([city, group]) => {
+  return [...groupBy(rows, cityKey)].map(([key, group]) => {
     const values = options.value ? group.map(options.value).filter(Number.isFinite) : group.map(row => row.price);
     return {
-      city,
+      key,
+      city: group[0].city,
       state: group[0].state,
       campus: group[0].campus,
       rows: group,
@@ -145,12 +155,13 @@ function cityGroups(rows, options = {}) {
 }
 
 function cityStatsForAll(selectedRows, valueForRow) {
-  const grouped = groupBy(selectedRows, row => row.city);
-  return [...new Set(sales.map(row => row.city))].map(city => {
-    const rows = grouped.get(city) ?? [];
+  const grouped = groupBy(selectedRows, cityKey);
+  return [...groupBy(sales, cityKey)].map(([key, allRows]) => {
+    const rows = grouped.get(key) ?? [];
     return {
-      city,
-      state: sales.find(row => row.city === city).state,
+      key,
+      city: allRows[0].city,
+      state: allRows[0].state,
       sales: rows.length,
       median: rows.length ? median(rows.map(valueForRow).filter(Number.isFinite)) : null
     };
@@ -249,6 +260,7 @@ function scatterChart(items) {
   const plotH = height - top - bottom;
   const valid = items.filter(item => item.mean > 0 && item.median > 0);
   const values = valid.flatMap(item => [item.mean, item.median]);
+  const maximumGap = Math.max(...items.map(item => item.gap));
   const minLog = Math.floor(Math.log10(Math.min(...values)));
   const maxLog = Math.ceil(Math.log10(Math.max(...values)));
   const coordinate = value => (Math.log10(value) - minLog) / Math.max(1, maxLog - minLog);
@@ -266,7 +278,7 @@ function scatterChart(items) {
   for (const item of valid) {
     const x = left + coordinate(item.median) * plotW;
     const y = top + (1 - coordinate(item.mean)) * plotH;
-    svg += `<circle class="${item.city === items[0].city ? "scatter-dot scatter-highlight" : "scatter-dot"}" cx="${x}" cy="${y}" r="6"><title>${escapeXml(item.city)}: mean ${currency(item.mean)}, median ${currency(item.median)}, gap ${percentage(item.gap, 1)}</title></circle>`;
+    svg += `<circle class="${tied(item.gap, maximumGap) ? "scatter-dot scatter-highlight" : "scatter-dot"}" cx="${x}" cy="${y}" r="6"><title>${escapeXml(item.key)}: mean ${currency(item.mean)}, median ${currency(item.median)}, gap ${percentage(item.gap, 1)}</title></circle>`;
   }
   svg += `<text class="axis-label" x="${left + plotW / 2}" y="${height - 12}" text-anchor="middle">Median sale price · logarithmic scale</text>`;
   svg += `<text class="axis-label" transform="translate(18 ${top + plotH / 2}) rotate(-90)" text-anchor="middle">Mean sale price · logarithmic scale</text></svg>`;
@@ -322,7 +334,7 @@ function changeChart(items) {
   svg += `<text class="axis-label" x="${x1}" y="${height - 35}" text-anchor="middle">2024</text><text class="axis-label" x="${x2}" y="${height - 35}" text-anchor="middle">2025</text>`;
   const maxIncrease = Math.max(...items.map(item => item.change));
   for (const item of items) {
-    const highlighted = item.change === maxIncrease || item.change < 0;
+    const highlighted = tied(item.change, maxIncrease) || item.change < 0;
     const lineClass = highlighted ? "slope-line slope-highlight" : "slope-line";
     const colorTitle = item.change < 0 ? "Decrease" : item.change === maxIncrease ? "Largest increase" : "Increase";
     svg += `<line class="${lineClass}" x1="${x1}" y1="${y(item.median2024)}" x2="${x2}" y2="${y(item.median2025)}"><title>${escapeXml(item.campus)}: ${currency(item.median2024)} in 2024 to ${currency(item.median2025)} in 2025, ${percentage(item.change)} (${colorTitle})</title></line>`;
@@ -424,11 +436,11 @@ function distanceHistogram(rows, medianValue) {
 
 function renderQ1(rows) {
   const groups = cityGroups(rows.filter(row => validPrice(row.price))).map(group => ({ ...group, median: median(group.rows.map(row => row.price)) }))
-    .sort((a, b) => b.median - a.median || a.city.localeCompare(b.city));
-  const winner = groups[0];
-  setAnswer("q1-answer", `The highest median is <strong>${escapeHtml(winner.city)}, ${winner.state}</strong>, at <strong>${currency(winner.median)}</strong>. The chart and table show the median for all ${groups.length} cities; each uses sales priced from $1,000 through $5,000,000 inclusive.`);
+    .sort((a, b) => b.median - a.median || a.key.localeCompare(b.key));
+  const winners = groups.filter(group => tied(group.median, groups[0].median));
+  setAnswer("q1-answer", `The highest median is ${winners.map(group => `<strong>${escapeHtml(group.key)}</strong>`).join("; ")} at <strong>${currency(groups[0].median)}</strong>. The chart and table show the median for all ${groups.length} cities; each uses sales priced from $10,000 through $5,000,000 inclusive.`);
   document.getElementById("q1-chart").innerHTML = horizontalBars(
-    groups.map(group => ({ label: `${group.city}, ${group.state}`, value: group.median, city: group.city })),
+    groups.map(group => ({ label: group.key, value: group.median, key: group.key })),
     {
       title: "Median sale price by city",
       description: "Cities ranked from highest to lowest median under the standard price rule.",
@@ -436,11 +448,11 @@ function renderQ1(rows) {
       axisTitle: "Median sale price (USD)",
       tickFormat: niceMoneyTick,
       valueFormat: currency,
-      highlight: item => item.city === winner.city
+      highlight: item => winners.some(group => group.key === item.key)
     }
   );
   document.getElementById("q1-table").innerHTML = dataTable([
-    { key: "city", label: "City" },
+    { key: "key", label: "City", render: row => escapeHtml(row.key) },
     { key: "sales", label: "Eligible sales", render: row => whole(row.sales) },
     { key: "median", label: "Median sale price", render: row => currency(row.median) }
   ], groups, "Q1 · every city’s median sale price");
@@ -453,12 +465,14 @@ function renderQ2(rows) {
     const med = median(values);
     const maximum = Math.max(...values);
     return { ...group, mean: mean(values), median: med, gap: (mean(values) - med) / med * 100, maximum, maximumCount: values.filter(value => value === maximum).length };
-  }).sort((a, b) => b.gap - a.gap || a.city.localeCompare(b.city));
-  const largest = groups[0];
-  setAnswer("q2-answer", `<strong>${escapeHtml(largest.city)}</strong> has the widest mean–median gap: its all-row mean is <strong>${currency(largest.mean)}</strong>, its median is <strong>${currency(largest.median)}</strong>, and the gap is <strong>${percentage(largest.gap, 2)}</strong> of the median. A single ${currency(largest.maximum)} sale in that city—well above the rest of the distribution—pulls its mean upward; the median is much less sensitive to that extreme value.`);
+  }).sort((a, b) => b.gap - a.gap || a.key.localeCompare(b.key));
+  const leaders = groups.filter(group => tied(group.gap, groups[0].gap));
+  const leaderDetails = leaders.map(group => `<strong>${escapeHtml(group.key)}</strong> (mean ${currency(group.mean)}, median ${currency(group.median)}, gap ${percentage(group.gap, 2)})`).join("; ");
+  const maximumDescription = leaders.map(group => `${escapeHtml(group.key)}: ${whole(group.maximumCount)} sale${group.maximumCount === 1 ? "" : "s"} at ${currency(group.maximum)}`).join("; ");
+  setAnswer("q2-answer", `${leaderDetails} ${leaders.length === 1 ? "has" : "have"} the largest mean–median gap as a percent of the median. The extreme sale${leaders.length === 1 ? "" : "s"} (${maximumDescription}) pull${leaders.length === 1 ? "s" : ""} the mean upward; the median is less sensitive to these values.`);
   document.getElementById("q2-chart").innerHTML = scatterChart(groups);
   document.getElementById("q2-table").innerHTML = dataTable([
-    { key: "city", label: "City" },
+    { key: "key", label: "City", render: row => escapeHtml(row.key) },
     { key: "sales", label: "All sales", render: row => whole(row.sales) },
     { key: "mean", label: "Mean sale price", render: row => currency(row.mean) },
     { key: "median", label: "Median sale price", render: row => currency(row.median) },
@@ -468,28 +482,29 @@ function renderQ2(rows) {
 }
 
 function renderQ3(rows) {
-  const ranked = predicate => [...groupBy(rows.filter(predicate), row => row.city)]
-    .map(([city, group]) => ({ city, mean: mean(group.map(row => row.price)) }))
-    .sort((a, b) => b.mean - a.mean || a.city.localeCompare(b.city));
+  const ranked = predicate => [...groupBy(rows.filter(predicate), cityKey)]
+    .map(([key, group]) => ({ key, city: group[0].city, state: group[0].state, mean: mean(group.map(row => row.price)) }))
+    .sort((a, b) => b.mean - a.mean || a.key.localeCompare(b.key));
   const all = ranked(() => true);
-  const filtered = ranked(row => row.price >= 10_000 && row.price <= PRICE_MAX);
-  const allRanks = new Map(all.map((row, index) => [row.city, { rank: index + 1, mean: row.mean }]));
-  const filteredRanks = new Map(filtered.map((row, index) => [row.city, { rank: index + 1, mean: row.mean }]));
+  const filtered = ranked(row => row.price >= PRICE_MIN && row.price <= PRICE_MAX);
+  const allRanks = new Map(all.map((row, index) => [row.key, { rank: index + 1, mean: row.mean }]));
+  const filteredRanks = new Map(filtered.map((row, index) => [row.key, { rank: index + 1, mean: row.mean }]));
   const groups = all.map(row => ({
+    key: row.key,
     city: row.city,
-    state: rows.find(sale => sale.city === row.city).state,
+    state: row.state,
     allMean: row.mean,
-    filteredMean: filteredRanks.get(row.city)?.mean ?? null,
-    allRank: allRanks.get(row.city).rank,
-    filteredRank: filteredRanks.get(row.city)?.rank ?? null,
-    change: (filteredRanks.get(row.city)?.rank ?? allRanks.get(row.city).rank) - allRanks.get(row.city).rank
+    filteredMean: filteredRanks.get(row.key)?.mean ?? null,
+    allRank: allRanks.get(row.key).rank,
+    filteredRank: filteredRanks.get(row.key)?.rank ?? null,
+    change: (filteredRanks.get(row.key)?.rank ?? allRanks.get(row.key).rank) - allRanks.get(row.key).rank
   }));
-  const changed = groups.filter(group => group.change !== 0).sort((a, b) => Math.abs(b.change) - Math.abs(a.change) || a.city.localeCompare(b.city));
+  const changed = groups.filter(group => group.change !== 0).sort((a, b) => Math.abs(b.change) - Math.abs(a.change) || a.key.localeCompare(b.key));
   const changeText = changed.length
-    ? changed.map(group => `${escapeHtml(group.city)} ${group.change > 0 ? "falls" : "rises"} ${Math.abs(group.change)} ${Math.abs(group.change) === 1 ? "place" : "places"} (${group.allRank} → ${group.filteredRank})`).join("; ")
+    ? changed.map(group => `${escapeHtml(group.key)} ${group.change > 0 ? "falls" : "rises"} ${Math.abs(group.change)} ${Math.abs(group.change) === 1 ? "place" : "places"} (${group.allRank} → ${group.filteredRank})`).join("; ")
     : "no city changes rank";
   setAnswer("q3-answer", `The changed ranks are: <strong>${changeText}</strong>. Means use all recorded sale prices in the first ranking and only $10,000–$5,000,000 inclusive in the second.`);
-  const slopes = groups.map(group => ({ label: group.city, leftRank: group.allRank - 1, rightRank: group.filteredRank - 1, change: group.change }));
+  const slopes = groups.map(group => ({ label: group.key, leftRank: group.allRank - 1, rightRank: group.filteredRank - 1, change: group.change }));
   document.getElementById("q3-chart").innerHTML = slopeChart(slopes, {
     title: "City ranks before and after the $10,000 price floor",
     subtitle: "Left: mean across all rows. Right: mean for $10,000–$5,000,000 sales. Lines sloping down move to a lower rank.",
@@ -499,7 +514,7 @@ function renderQ3(rows) {
     highlight: item => item.change !== 0
   });
   document.getElementById("q3-table").innerHTML = dataTable([
-    { key: "city", label: "City" },
+    { key: "key", label: "City", render: row => escapeHtml(row.key) },
     { key: "allRank", label: "All-row rank" },
     { key: "filteredRank", label: "$10k–$5m rank" },
     { key: "allMean", label: "All-row mean", render: row => currency(row.allMean) },
@@ -517,8 +532,10 @@ function renderQ4(rows) {
     return { campus: group.campus, median2024, median2025, change: median2024 && median2025 ? (median2025 - median2024) / median2024 * 100 : null };
   }).filter(group => group.change !== null).sort((a, b) => b.change - a.change || a.campus.localeCompare(b.campus));
   const largest = groups[0];
+  const largestIncreases = groups.filter(group => tied(group.change, largest.change));
   const declines = groups.filter(group => group.change < 0);
-  setAnswer("q4-answer", `<strong>${escapeHtml(shortCampus(largest.campus))}</strong> had the largest increase: ${currency(largest.median2024)} in 2024 to ${currency(largest.median2025)} in 2025 (${percentage(largest.change, 2)}). Campus areas with decreases: ${declines.length ? declines.map(group => `${escapeHtml(shortCampus(group.campus))} (${percentage(group.change, 2)})`).join(", ") : "none"}. Medians use sale dates in each year and the standard price rule.`);
+  const increaseText = largestIncreases.map(group => `${escapeHtml(shortCampus(group.campus))}: ${currency(group.median2024)} in 2024 to ${currency(group.median2025)} in 2025 (${percentage(group.change, 2)})`).join("; ");
+  setAnswer("q4-answer", `The largest increase was ${increaseText}. Campus areas with decreases: ${declines.length ? declines.map(group => `${escapeHtml(shortCampus(group.campus))} (${percentage(group.change, 2)})`).join(", ") : "none"}. Medians use sale dates in each year and the standard price rule.`);
   document.getElementById("q4-chart").innerHTML = changeChart(groups);
   document.getElementById("q4-table").innerHTML = dataTable([
     { key: "campus", label: "Campus area", render: row => escapeHtml(shortCampus(row.campus)) },
@@ -530,24 +547,26 @@ function renderQ4(rows) {
 }
 
 function renderQ5(rows) {
-  const groups = campusGroups(rows.filter(row => Number.isFinite(row.dom))).map(group => ({
+  const groups = campusGroups(rows.filter(row => validPrice(row.price) && Number.isFinite(row.dom))).map(group => ({
     campus: group.campus,
     sales: group.rows.length,
     median: median(group.rows.map(row => row.dom))
   })).sort((a, b) => b.median - a.median || a.campus.localeCompare(b.campus));
   const slowest = groups[0];
   const fastest = groups[groups.length - 1];
-  setAnswer("q5-answer", `<strong>${escapeHtml(shortCampus(slowest.campus))}</strong> is slowest, with a median of ${days(slowest.median)}; <strong>${escapeHtml(shortCampus(fastest.campus))}</strong> is fastest, with a median of ${days(fastest.median)}. Counts include only sales with both a list date and a contract date; missing dates are not treated as zero days.`);
+  const slowestAreas = groups.filter(group => tied(group.median, slowest.median));
+  const fastestAreas = groups.filter(group => tied(group.median, fastest.median));
+  setAnswer("q5-answer", `${slowestAreas.map(group => `<strong>${escapeHtml(shortCampus(group.campus))}</strong>`).join(", ")} ${slowestAreas.length === 1 ? "is" : "are"} slowest, with a median of ${days(slowest.median)}; ${fastestAreas.map(group => `<strong>${escapeHtml(shortCampus(group.campus))}</strong>`).join(", ")} ${fastestAreas.length === 1 ? "is" : "are"} fastest, with a median of ${days(fastest.median)}. Counts include only valid-price sales with both a list date and a contract date; missing dates are not treated as zero days.`);
   document.getElementById("q5-chart").innerHTML = horizontalBars(
     groups.map(group => ({ label: shortCampus(group.campus), value: group.median, campus: group.campus })),
     {
       title: "Median days on market by campus area",
       description: "Median difference between list_date and contract_date for rows with both dates.",
-      subtitle: "Days from listing to accepted contract · missing dates excluded",
+      subtitle: "Valid-price sales · days from listing to accepted contract · missing dates excluded",
       axisTitle: "Median days on market (days)",
       tickFormat: value => `${PERCENT.format(value)} d`,
       valueFormat: value => `${PERCENT.format(value)} days`,
-      highlight: item => item.campus === slowest.campus || item.campus === fastest.campus
+      highlight: item => slowestAreas.some(group => group.campus === item.campus) || fastestAreas.some(group => group.campus === item.campus)
     }
   );
   document.getElementById("q5-table").innerHTML = dataTable([
@@ -567,7 +586,9 @@ function renderQ6(rows) {
   }).filter(group => group.rate !== null).sort((a, b) => b.rate - a.rate || a.campus.localeCompare(b.campus));
   const high = groups[0];
   const low = groups[groups.length - 1];
-  setAnswer("q6-answer", `<strong>${escapeHtml(shortCampus(high.campus))}</strong> has the highest burden at ${percentage(high.rate, 2)}; <strong>${escapeHtml(shortCampus(low.campus))}</strong> is lowest at ${percentage(low.rate, 2)}. Each rate is total qualifying annual tax divided by total sale price for the same qualifying sales—not the average of individual tax rates.`);
+  const highest = groups.filter(group => tied(group.rate, high.rate));
+  const lowest = groups.filter(group => tied(group.rate, low.rate));
+  setAnswer("q6-answer", `${highest.map(group => `<strong>${escapeHtml(shortCampus(group.campus))}</strong>`).join(", ")} ${highest.length === 1 ? "has" : "have"} the highest burden at ${percentage(high.rate, 2)}; ${lowest.map(group => `<strong>${escapeHtml(shortCampus(group.campus))}</strong>`).join(", ")} ${lowest.length === 1 ? "is" : "are"} lowest at ${percentage(low.rate, 2)}. Each rate is total qualifying annual tax divided by total sale price for the same qualifying sales—not the average of individual tax rates.`);
   document.getElementById("q6-chart").innerHTML = horizontalBars(
     groups.map(group => ({ label: shortCampus(group.campus), value: group.rate, campus: group.campus })),
     {
@@ -577,7 +598,7 @@ function renderQ6(rows) {
       axisTitle: "Total annual tax ÷ total sale price (%)",
       tickFormat: value => `${PERCENT.format(value)}%`,
       valueFormat: value => percentage(value, 2),
-      highlight: item => item.campus === high.campus || item.campus === low.campus
+      highlight: item => highest.some(group => group.campus === item.campus) || lowest.some(group => group.campus === item.campus)
     }
   );
   document.getElementById("q6-table").innerHTML = dataTable([
@@ -594,9 +615,9 @@ function renderQ7() {
   const beds = Number(document.getElementById("q7-beds").value);
   const groups = cityStatsForAll(sales.filter(row => row.beds === beds && validPrice(row.price)), row => row.price)
     .sort((a, b) => {
-      if (a.median === null) return b.median === null ? a.city.localeCompare(b.city) : 1;
+      if (a.median === null) return b.median === null ? a.key.localeCompare(b.key) : 1;
       if (b.median === null) return -1;
-      return a.median - b.median || a.city.localeCompare(b.city);
+      return a.median - b.median || a.key.localeCompare(b.key);
     });
   writeUrlState();
   const populated = groups.filter(group => group.sales > 0);
@@ -604,16 +625,17 @@ function renderQ7() {
     setAnswer("q7-answer", `No eligible sales were found with exactly ${beds} ${beds === 1 ? "bedroom" : "bedrooms"}.`);
     document.getElementById("q7-chart").innerHTML = `<p class="empty-state">No sales match this bedroom count.</p>`;
     document.getElementById("q7-table").innerHTML = dataTable([
-      { key: "city", label: "City" },
+      { key: "key", label: "City", render: row => escapeHtml(row.key) },
       { key: "sales", label: "Sales", render: row => whole(row.sales) },
       { key: "median", label: "Median sale price", render: row => currency(row.median) }
     ], groups, `Q7 · every city for exactly ${beds} bedrooms`);
     return;
   }
   const lowest = populated[0];
-  setAnswer("q7-answer", `For exactly <strong>${beds} ${beds === 1 ? "bedroom" : "bedrooms"}</strong>, <strong>${escapeHtml(lowest.city)}, ${lowest.state}</strong> has the lowest median at <strong>${currency(lowest.median)}</strong> across ${whole(lowest.sales)} eligible sales. The table shows every city with matching sales.`);
+  const lowestCities = populated.filter(group => tied(group.median, lowest.median));
+  setAnswer("q7-answer", `For exactly <strong>${beds} ${beds === 1 ? "bedroom" : "bedrooms"}</strong>, ${lowestCities.map(group => `<strong>${escapeHtml(group.key)}</strong>`).join("; ")} ${lowestCities.length === 1 ? "has" : "share"} the lowest median of <strong>${currency(lowest.median)}</strong> (${lowestCities.map(group => `${escapeHtml(group.key)}: ${whole(group.sales)} sales`).join("; ")}). The table shows every city.`);
   document.getElementById("q7-chart").innerHTML = horizontalBars(
-    groups.map(group => ({ label: `${group.city}, ${group.state}`, value: group.median, city: group.city })),
+    groups.map(group => ({ label: group.key, value: group.median, key: group.key })),
     {
       title: `Median sale price · exactly ${beds} ${beds === 1 ? "bedroom" : "bedrooms"}`,
       description: `City medians among sales with exactly ${beds} bedrooms and a valid price.`,
@@ -621,11 +643,11 @@ function renderQ7() {
       axisTitle: "Median sale price (USD)",
       tickFormat: niceMoneyTick,
       valueFormat: currency,
-      highlight: item => item.city === lowest.city
+      highlight: item => lowestCities.some(group => group.key === item.key)
     }
   );
   document.getElementById("q7-table").innerHTML = dataTable([
-    { key: "city", label: "City" },
+    { key: "key", label: "City", render: row => escapeHtml(row.key) },
     { key: "sales", label: "Sales", render: row => whole(row.sales) },
     { key: "median", label: "Median sale price", render: row => currency(row.median) }
   ], groups, `Q7 · city medians and counts for exactly ${beds} bedrooms`);
@@ -644,81 +666,77 @@ function renderQ8() {
   const maximum = Math.min(PRICE_MAX, inputMax);
   writeUrlState();
   if (maximum < minimum) {
-    setAnswer("q8-answer", `The maximum price must be greater than or equal to the minimum. The highest eligible price is ${currency(PRICE_MAX)}.`);
-    document.getElementById("q8-chart").innerHTML = `<p class="empty-state">Adjust the inclusive price range to continue.</p>`;
+    setAnswer("q8-answer", `No sale price falls within the selected range and the valid-price scope of ${currency(PRICE_MIN)}–${currency(PRICE_MAX)}.`);
+    document.getElementById("q8-chart").innerHTML = `<p class="empty-state">No sales match this price range.</p>`;
     document.getElementById("q8-table").innerHTML = "";
     return;
   }
-  const selected = sales.filter(row => row.price >= minimum && row.price <= maximum && Number.isFinite(row.dom));
+  const selected = sales.filter(row => validPrice(row.price) && row.price >= minimum && row.price <= maximum && Number.isFinite(row.dom));
   const groups = cityStatsForAll(selected, row => row.dom)
     .sort((a, b) => {
-      if (a.median === null) return b.median === null ? a.city.localeCompare(b.city) : 1;
+      if (a.median === null) return b.median === null ? a.key.localeCompare(b.key) : 1;
       if (b.median === null) return -1;
-      return a.median - b.median || a.city.localeCompare(b.city);
+      return a.median - b.median || a.key.localeCompare(b.key);
     });
   const populated = groups.filter(group => group.sales > 0);
   if (!populated.length) {
     setAnswer("q8-answer", `No sales with both listing dates fall between ${currency(minimum)} and ${currency(maximum)}, inclusive.`);
     document.getElementById("q8-chart").innerHTML = `<p class="empty-state">No sales match this price range.</p>`;
     document.getElementById("q8-table").innerHTML = dataTable([
-      { key: "city", label: "City" },
+      { key: "key", label: "City", render: row => escapeHtml(row.key) },
       { key: "sales", label: "Sales with both dates", render: row => whole(row.sales) },
       { key: "median", label: "Median days on market", render: row => days(row.median) }
     ], groups, "Q8 · every city for the selected price range");
     return;
   }
   const shortest = populated[0];
-  setAnswer("q8-answer", `Between <strong>${currency(minimum)} and ${currency(maximum)}</strong> inclusive, <strong>${escapeHtml(shortest.city)}, ${shortest.state}</strong> has the shortest median time: <strong>${days(shortest.median)}</strong> across ${whole(shortest.sales)} sales with both dates. Budgets above $5 million are capped at $5 million; prices below $1,000 are outside the standard scope.`);
+  const shortestCities = populated.filter(group => tied(group.median, shortest.median));
+  setAnswer("q8-answer", `Between <strong>${currency(minimum)} and ${currency(maximum)}</strong> inclusive, ${shortestCities.map(group => `<strong>${escapeHtml(group.key)}</strong>`).join("; ")} ${shortestCities.length === 1 ? "has" : "share"} the shortest median time of <strong>${days(shortest.median)}</strong> (${shortestCities.map(group => `${escapeHtml(group.key)}: ${whole(group.sales)} sales`).join("; ")}). Maximums above $5 million are capped at $5 million; prices below $10,000 are outside the standard scope.`);
   document.getElementById("q8-chart").innerHTML = horizontalBars(
-    groups.map(group => ({ label: `${group.city}, ${group.state}`, value: group.median, city: group.city })),
+    groups.map(group => ({ label: group.key, value: group.median, key: group.key })),
     {
       title: "Median days on market by city",
-      description: `Sales from ${currency(minimum)} to ${currency(maximum)} inclusive with both list and contract dates.`,
-      subtitle: "Selected price interval · missing listing or contract dates excluded",
+      description: `Valid-price sales from ${currency(minimum)} to ${currency(maximum)} inclusive with both list and contract dates.`,
+      subtitle: "Valid-price interval · missing listing or contract dates excluded",
       axisTitle: "Median days on market (days)",
       tickFormat: value => `${PERCENT.format(value)} d`,
       valueFormat: value => `${PERCENT.format(value)} days`,
-      highlight: item => item.city === shortest.city
+      highlight: item => shortestCities.some(group => group.key === item.key)
     }
   );
   document.getElementById("q8-table").innerHTML = dataTable([
-    { key: "city", label: "City" },
+    { key: "key", label: "City", render: row => escapeHtml(row.key) },
     { key: "sales", label: "Sales with both dates", render: row => whole(row.sales) },
     { key: "median", label: "Median days on market", render: row => days(row.median) }
   ], groups, "Q8 · every city’s days on market for the selected price range");
 }
 
 function renderQ9() {
-  const city = document.getElementById("q9-city").value;
+  const selectedCity = document.getElementById("q9-city").value;
   const year = document.getElementById("q9-year").value;
   writeUrlState();
-  const selected = sales.filter(row => row.city === city && row.saleYear === year && row.saleDate);
+  const selected = sales.filter(row => cityKey(row) === selectedCity && row.saleYear === year && row.saleDate);
+  const city = selectedCity;
   const counts = Array.from({ length: 12 }, (_, index) => selected.filter(row => Number(row.saleDate.slice(5, 7)) === index + 1).length);
   const maximum = Math.max(...counts);
   const maxIndexes = counts.map((count, index) => count === maximum ? index : -1).filter(index => index >= 0);
   const hottest = maxIndexes.map(index => `${MONTHS[index]} (${whole(counts[index])})`).join(", ");
   setAnswer("q9-answer", selected.length
-    ? `<strong>${escapeHtml(hottest)}</strong> ${maxIndexes.length === 1 ? "has" : "are tied for"} the most closings, out of ${whole(selected.length)} sales with a recorded sale date for <strong>${escapeHtml(city)}, ${escapeHtml(year)}</strong>. Every month is included, including months with zero sales.`
+    ? `<strong>${escapeHtml(hottest)}</strong> ${maxIndexes.length === 1 ? "has" : "are tied for"} the most closings, out of ${whole(selected.length)} sales with a recorded sale date for <strong>${escapeHtml(city)}</strong> in <strong>${escapeHtml(year)}</strong>. Every month is included, including months with zero sales.`
     : `No sales with a recorded sale date were found for ${escapeHtml(city)} in ${escapeHtml(year)}.`);
   document.getElementById("q9-chart").innerHTML = monthlyBars(counts, city, year);
   document.getElementById("q9-table").innerHTML = dataTable([
     { key: "month", label: "Month" },
     { key: "count", label: "Sales", render: row => whole(row.count) }
-  ], MONTHS.map((month, index) => ({ month, count: counts[index] })), `Q9 · every month for ${city}, ${year}`);
+  ], MONTHS.map((month, index) => ({ month, count: counts[index] })), `Q9 · every month for ${city} in ${year}`);
 }
 
 function renderQ10() {
   const campus = document.getElementById("q10-campus").value;
   const budgetInput = boundedInputValue("q10-budget", PRICE_MAX);
-  const budget = Math.min(PRICE_MAX, budgetInput);
+  const budget = Math.min(PRICE_MAX, Math.max(0, budgetInput));
   const beds = Number(document.getElementById("q10-beds").value);
   writeUrlState();
-  if (budget < PRICE_MIN) {
-    setAnswer("q10-answer", `The maximum budget must be at least ${currency(PRICE_MIN)} under the standard price scope.`);
-    document.getElementById("q10-chart").innerHTML = `<p class="empty-state">Increase the budget to include eligible-price sales.</p>`;
-    document.getElementById("q10-table").innerHTML = "";
-    return;
-  }
   const selected = sales.filter(row => row.campus === campus && validPrice(row.price) && row.price <= budget && row.beds >= beds);
   const distance = median(selected.map(row => row.miles).filter(Number.isFinite));
   setAnswer("q10-answer", selected.length
@@ -747,26 +765,25 @@ function renderP1(rows, q2) {
   const eligibleMedian = median(eligible.map(row => row.price));
   const sourceMedian = median(allPrices);
   const outlierCity = q2[0];
-  const cityRows = rows.filter(row => row.city === outlierCity.city);
+  const cityRows = rows.filter(row => cityKey(row) === outlierCity.key);
   const cityEligible = cityRows.filter(row => validPrice(row.price));
   const cityMeanAll = mean(cityRows.map(row => row.price));
   const cityMeanRule = mean(cityEligible.map(row => row.price));
-  const rank = (valueByCity) => [...valueByCity.entries()].sort((a, b) => b[1] - a[1]).findIndex(([city]) => city === outlierCity.city) + 1;
-  const allMeans = new Map([...groupBy(rows, row => row.city)].map(([city, group]) => [city, mean(group.map(row => row.price))]));
-  const ruleMeans = new Map([...groupBy(eligible, row => row.city)].map(([city, group]) => [city, mean(group.map(row => row.price))]));
+  const rank = valueByCity => [...valueByCity.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).findIndex(([key]) => key === outlierCity.key) + 1;
+  const allMeans = new Map([...groupBy(rows, cityKey)].map(([key, group]) => [key, mean(group.map(row => row.price))]));
+  const ruleMeans = new Map([...groupBy(eligible, cityKey)].map(([key, group]) => [key, mean(group.map(row => row.price))]));
   const allRank = rank(allMeans);
   const ruleRank = rank(ruleMeans);
   const largestSale = rows.reduce((largest, row) => row.price > largest.price ? row : largest, rows[0]);
-  const droppedInCity = cityRows.filter(row => !validPrice(row.price)).length;
-  setAnswer("p1-answer", `The data sheet warns that sale prices include impossible values. The standard rule excludes <strong>${whole(invalidLow.length)} sales below $1,000</strong> and <strong>${whole(invalidHigh.length)} above $5 million</strong>, including the collection’s highest sale of ${currency(largestSale.price)} in ${escapeHtml(largestSale.city)}. This matters especially for averages: ${escapeHtml(outlierCity.city)}, the city with Q2’s largest mean–median gap, has a mean of ${currency(cityMeanAll)} using all ${whole(cityRows.length)} rows, compared with ${currency(cityMeanRule)} after the standard rule (${whole(droppedInCity)} rows removed); its mean-price rank changes from ${allRank} to ${ruleRank}. The overall median remains ${currency(sourceMedian)} before and ${currency(eligibleMedian)} after filtering because a small number of extreme prices does not move the middle observation in this dataset. A mean responds to the size of every sale, so even one recorded price far beyond a typical home can pull it upward despite representing just one row. The median depends on the ordered middle observation, and removing these extreme records leaves the dataset-wide middle unchanged here. The unusual values remain in the source; this rule excludes them only from analyses that call for a valid-price scope. This is why the price rule is stated alongside the comparison: the chosen statistic affects how strongly these records influence the result.`);
+  setAnswer("p1-answer", `The data sheet warns that some sale prices are implausible. For comparable price analyses, the site uses the specified $10,000–$5,000,000 inclusive scope; this is an analysis boundary, not a claim that every sale outside it is wrong. Of ${whole(rows.length)} source rows, ${whole(invalidLow.length)} are below $10,000 and ${whole(invalidHigh.length)} exceed $5 million; the largest recorded sale is ${currency(largestSale.price)} in ${escapeHtml(cityKey(largestSale))}. The rule retains ${whole(eligible.length)} rows. The effect is clearest in ${escapeHtml(outlierCity.key)}, the city with Q2’s largest all-row mean–median gap: its mean changes from ${currency(cityMeanAll)} across ${whole(cityRows.length)} sales to ${currency(cityMeanRule)} across ${whole(cityEligible.length)} in-scope sales, and its mean-price rank shifts from ${allRank} to ${ruleRank}. The overall median changes from ${currency(sourceMedian)} to ${currency(eligibleMedian)}. The cutoff is applied consistently rather than classifying each sale one by one: the data sheet notes that some sales above $5 million may be real luxury homes. Extreme observations can move a mean substantially because their full dollar values enter the sum, while the median depends on the middle ordered sale. The chart and table make the change in mean, median, included rows, and rank checkable. Rows outside the scope remain in the source and still appear in analyses that explicitly use all rows, including Q2 and Q3’s all-row ranking.`);
   document.getElementById("p1-chart").innerHTML = horizontalBars([
-    { label: `${outlierCity.city} · all rows`, value: cityMeanAll, key: "all" },
-    { label: `${outlierCity.city} · price rule`, value: cityMeanRule, key: "rule" },
+    { label: `${outlierCity.key} · all rows`, value: cityMeanAll, key: "all" },
+    { label: `${outlierCity.key} · valid-price scope`, value: cityMeanRule, key: "rule" },
     { label: "All-city median · all rows", value: sourceMedian, key: "medianAll" },
     { label: "All-city median · price rule", value: eligibleMedian, key: "medianRule" }
   ], {
     title: "Price filtering changes means more than medians",
-    description: `The mean for ${outlierCity.city} is compared before and after applying the $1,000 to $5,000,000 price rule, alongside overall medians.`,
+    description: `The mean for ${outlierCity.key} is compared before and after applying the $10,000 to $5,000,000 price rule, alongside overall medians.`,
     subtitle: `The city mean rank changes from ${allRank} to ${ruleRank}; overall median stays ${currency(sourceMedian)}`,
     axisTitle: "Sale price statistic (USD)",
     tickFormat: niceMoneyTick,
@@ -779,17 +796,18 @@ function renderP1(rows, q2) {
     { key: "rule", label: "After price rule", render: row => row.rule }
   ], [
     { statistic: "Sales included", all: whole(rows.length), rule: whole(eligible.length) },
-    { statistic: "Sales below $1,000", all: whole(invalidLow.length), rule: "0" },
+    { statistic: "Sales below $10,000", all: whole(invalidLow.length), rule: "0" },
     { statistic: "Sales above $5 million", all: whole(invalidHigh.length), rule: "0" },
-    { statistic: `${outlierCity.city} mean price`, all: currency(cityMeanAll), rule: currency(cityMeanRule) },
-    { statistic: `${outlierCity.city} mean rank`, all: String(allRank), rule: String(ruleRank) },
+    { statistic: `${outlierCity.key} mean price`, all: currency(cityMeanAll), rule: currency(cityMeanRule) },
+    { statistic: `${outlierCity.key} mean rank`, all: String(allRank), rule: String(ruleRank) },
     { statistic: "Overall median price", all: currency(sourceMedian), rule: currency(eligibleMedian) }
   ], "P1 · measured effect of filtering implausible sale prices");
 }
 
 function cityCoordinateGroups(rows) {
-  return [...groupBy(rows, row => row.city)].map(([city, group]) => ({
-    city,
+  return [...groupBy(rows, cityKey)].map(([key, group]) => ({
+    key,
+    city: group[0].city,
     state: group[0].state,
     campus: group[0].campus,
     latitude: median(group.map(row => row.latitude).filter(Number.isFinite)),
@@ -823,7 +841,7 @@ function mapSvg(rows) {
   for (const city of cityCoordinateGroups(rows)) {
     const markerX = x(city.longitude);
     const markerY = y(city.latitude);
-    svg += `<g class="map-marker" role="button" tabindex="0" data-city="${escapeHtml(city.city)}" aria-label="Filter by ${escapeHtml(city.city)}, ${escapeHtml(city.state)}; median recorded location"><circle class="map-hit-area" cx="${markerX}" cy="${markerY}" r="18"/><circle class="map-point" cx="${markerX}" cy="${markerY}" r="7"/><title>${escapeXml(city.city)}, ${escapeXml(city.state)} · select to filter</title></g>`;
+    svg += `<g class="map-marker" role="button" tabindex="0" data-city="${escapeHtml(city.key)}" aria-label="Filter by ${escapeHtml(city.key)}; median recorded location"><circle class="map-hit-area" cx="${markerX}" cy="${markerY}" r="18"/><circle class="map-point" cx="${markerX}" cy="${markerY}" r="7"/><title>${escapeXml(city.key)} · select to filter</title></g>`;
   }
   svg += `<text class="map-axis-label" x="${width / 2}" y="${height - 5}" text-anchor="middle">Approximate U.S. locations · city median coordinates</text></svg>`;
   return svg;
@@ -840,7 +858,7 @@ function fillSelect(select, values, placeholder, labelFn = value => value) {
 
 function populateControls(rows) {
   const campuses = [...new Set(rows.map(row => row.campus))].sort();
-  const cities = [...new Set(rows.map(row => row.city))].sort();
+  const cities = [...new Set(rows.map(cityKey))].sort();
   const years = [...new Set(rows.map(row => row.saleYear).filter(Boolean))].sort();
   const beds = [...new Set(rows.map(row => row.beds))].sort((a, b) => a - b);
   fillSelect(document.getElementById("filter-campus"), campuses, "All campus areas");
@@ -857,7 +875,7 @@ function populateControls(rows) {
   document.getElementById("compare-city-a").value = cities[0];
   document.getElementById("compare-city-b").value = cities[Math.min(1, cities.length - 1)];
   document.getElementById("q7-beds").value = "3";
-  document.getElementById("q9-city").value = cities.includes("Gainesville") ? "Gainesville" : cities[0];
+  document.getElementById("q9-city").value = cities.find(city => city.startsWith("Gainesville, ")) ?? cities[0];
   document.getElementById("q9-year").value = years.includes("2025") ? "2025" : years[years.length - 1];
   document.getElementById("q10-campus").value = campuses.includes("Purdue University") ? "Purdue University" : campuses[0];
   document.getElementById("q10-beds").value = "3";
@@ -920,8 +938,14 @@ function applyUrlState() {
     q10Beds: document.getElementById("q10-beds")
   };
   for (const [key, parameter] of Object.entries(selectParams)) {
-    if (params.has(parameter) && [...selectElements[key].options].some(option => option.value === params.get(parameter))) {
-      selectElements[key].value = params.get(parameter);
+    if (params.has(parameter)) {
+      let value = params.get(parameter);
+      if (! [...selectElements[key].options].some(option => option.value === value)
+        && ["city", "compareA", "compareB", "q9City"].includes(key)) {
+        const legacyRow = sales.find(row => row.city === value);
+        if (legacyRow) value = cityKey(legacyRow);
+      }
+      if ([...selectElements[key].options].some(option => option.value === value)) selectElements[key].value = value;
     }
     const sortKey = params.get("sort");
     if (["city", "sales", "median", "dom"].includes(sortKey)) {
@@ -1005,7 +1029,7 @@ function filteredRows(options = {}) {
   const state = readGlobalState();
   return sales.filter(row => {
     if (!options.ignoreCampus && state.campus && row.campus !== state.campus) return false;
-    if (!options.ignoreCity && state.city && row.city !== state.city) return false;
+    if (!options.ignoreCity && state.city && cityKey(row) !== state.city) return false;
     if (state.year && row.saleYear !== state.year) return false;
     if (state.beds !== null && row.beds !== state.beds) return false;
     if (!validPrice(row.price) || row.price < state.priceMin || row.price > state.priceMax) return false;
@@ -1070,12 +1094,12 @@ function renderExplore() {
   document.getElementById("explore-dom").textContent = domValues.length ? `${days(median(domValues))} · ${whole(domValues.length)} dated` : "No dated sales";
   const aggregates = cityGroups(rows).map(group => ({ ...group, label: `${group.city}, ${group.state}` }));
   aggregates.sort((a, b) => {
-    const left = a[tableSort.key];
-    const right = b[tableSort.key];
+    const left = tableSort.key === "city" ? a.key : a[tableSort.key];
+    const right = tableSort.key === "city" ? b.key : b[tableSort.key];
     if (typeof left === "string") return left.localeCompare(right) * tableSort.direction;
     if (left === null) return 1;
     if (right === null) return -1;
-    return (left - right) * tableSort.direction || a.city.localeCompare(b.city);
+    return (left - right) * tableSort.direction || a.key.localeCompare(b.key);
   });
   const tbody = document.getElementById("explore-table-body");
   tbody.innerHTML = aggregates.length ? aggregates.map(row => `<tr>
@@ -1099,12 +1123,12 @@ function renderComparison() {
   const cityA = document.getElementById("compare-city-a").value;
   const cityB = document.getElementById("compare-city-b").value;
   const rows = filteredRows({ ignoreCampus: true, ignoreCity: true });
-  const stats = [cityA, cityB].map(city => {
-    const matching = rows.filter(row => row.city === city);
-    return { city, state: matching[0]?.state ?? sales.find(row => row.city === city)?.state, sales: matching.length, median: median(matching.map(row => row.price)) };
+  const stats = [cityA, cityB].map(key => {
+    const matching = rows.filter(row => cityKey(row) === key);
+    return { city: key, sales: matching.length, median: median(matching.map(row => row.price)) };
   });
   document.getElementById("compare-results").innerHTML = stats.map((item, index) => `<article class="compare-result ${index === 0 ? "compare-result-a" : "compare-result-b"}">
-    <span class="compare-city">${escapeHtml(item.city ?? "—")}, ${escapeHtml(item.state ?? "")}</span>
+    <span class="compare-city">${escapeHtml(item.city ?? "—")}</span>
     <strong>${currency(item.median)}</strong><span>Median sale price</span>
     <strong>${whole(item.sales)}</strong><span>Matching sales</span>
   </article>`).join("");
@@ -1112,13 +1136,13 @@ function renderComparison() {
 
 function renderMap(rows) {
   const container = document.getElementById("city-map");
-  const cities = cityCoordinateGroups(rows).sort((a, b) => a.city.localeCompare(b.city));
-  container.innerHTML = `${mapSvg(rows)}<div class="map-key" role="group" aria-label="Filter map and data by city"><span class="map-key-label">Choose a city</span>${cities.map(city => `<button type="button" class="map-city-button" data-city="${escapeHtml(city.city)}">${escapeHtml(city.city)}, ${escapeHtml(city.state)}</button>`).join("")}</div>`;
+  const cities = cityCoordinateGroups(rows).sort((a, b) => a.key.localeCompare(b.key));
+  container.innerHTML = `${mapSvg(rows)}<div class="map-key" role="group" aria-label="Filter map and data by city"><span class="map-key-label">Choose a city</span>${cities.map(city => `<button type="button" class="map-city-button" data-city="${escapeHtml(city.key)}">${escapeHtml(city.key)}</button>`).join("")}</div>`;
   const markers = [...container.querySelectorAll(".map-marker"), ...container.querySelectorAll(".map-city-button")];
   markers.forEach(marker => {
     const selectCity = () => {
       document.getElementById("filter-city").value = marker.dataset.city;
-      const cityRow = sales.find(row => row.city === marker.dataset.city);
+      const cityRow = sales.find(row => cityKey(row) === marker.dataset.city);
       if (cityRow) document.getElementById("filter-campus").value = cityRow.campus;
       renderExplore();
       document.getElementById("explore").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -1243,7 +1267,7 @@ async function initialize() {
     sales = parseSales(await response.text());
     if (!sales.length) throw new Error("The sales CSV has no usable data rows.");
     document.getElementById("dataset-total").textContent = `${whole(sales.length)} recorded sales`;
-    document.getElementById("hero-city-count").textContent = whole(new Set(sales.map(row => row.city)).size);
+    document.getElementById("hero-city-count").textContent = whole(new Set(sales.map(cityKey)).size);
     document.getElementById("hero-campus-count").textContent = whole(new Set(sales.map(row => row.campus)).size);
     document.getElementById("hero-price-count").textContent = whole(sales.filter(row => validPrice(row.price)).length);
     populateControls(sales);
