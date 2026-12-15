@@ -67,10 +67,10 @@
             <select id="filter-beds"><option value="">Any number</option></select>
           </label>
           <fieldset class="range-control price-control">
-            <legend>Sale price · $1,000–$5,000,000 scope</legend>
+            <legend>Sale price · $10,000–$5,000,000 scope</legend>
             <div class="number-pair">
-              <label>Minimum <input id="filter-price-min" type="number" min="1000" max="5000000" step="1000" value="1000"></label>
-              <label>Maximum <input id="filter-price-max" type="number" min="1000" max="5000000" step="1000" value="5000000"></label>
+              <label>Minimum <input id="filter-price-min" type="number" min="10000" max="5000000" step="1000" value="10000"></label>
+              <label>Maximum <input id="filter-price-max" type="number" min="10000" max="5000000" step="1000" value="5000000"></label>
             </div>
           </fieldset>
           <fieldset class="range-control distance-control">
@@ -155,7 +155,7 @@
         </div>
 
         <article class="question-card" id="q1">
-          <div class="question-title"><span>Q1</span><div><h3>Which city has the highest median sale price?</h3><p>All cities · sale price $1,000–$5,000,000</p></div></div>
+          <div class="question-title"><span>Q1</span><div><h3>Which city has the highest median sale price?</h3><p>All cities · valid price $10,000–$5,000,000</p></div></div>
           <p class="answer" id="q1-answer">Loading the full dataset…</p>
           <div class="chart-container"><div id="q1-chart"></div></div>
           <div id="q1-table"></div>
@@ -183,7 +183,7 @@
         </article>
 
         <article class="question-card" id="q5">
-          <div class="question-title"><span>Q5</span><div><h3>Which campus areas are slowest and fastest to sell?</h3><p>Days on market = contract date − list date; rows need both dates</p></div></div>
+          <div class="question-title"><span>Q5</span><div><h3>Which campus areas are slowest and fastest to sell?</h3><p>Valid-price sales · days on market = contract date − list date; rows need both dates</p></div></div>
           <p class="answer" id="q5-answer">Loading the full dataset…</p>
           <div class="chart-container"><div id="q5-chart"></div></div>
           <div id="q5-table"></div>
@@ -207,8 +207,8 @@
         <article class="question-card" id="q8">
           <div class="question-title"><span>Q8</span><div><h3>Which city has the shortest market time in this price range?</h3><p>Inclusive price range · capped at $5,000,000 · only rows with both dates</p></div></div>
           <div class="question-controls number-pair question-price-controls">
-            <label>Minimum price <input id="q8-price-min" type="number" min="1000" step="1" value="100000"></label>
-            <label>Maximum budget <input id="q8-price-max" type="number" min="1000" step="1" value="600000"></label>
+            <label>Minimum price <input id="q8-price-min" type="number" min="0" step="1" value="100000"></label>
+            <label>Maximum price <input id="q8-price-max" type="number" min="0" step="1" value="600000"></label>
           </div>
           <p class="answer" id="q8-answer">Enter a price range to calculate.</p>
           <div class="chart-container"><div id="q8-chart"></div></div>
@@ -230,7 +230,7 @@
           <div class="question-title"><span>Q10</span><div><h3>How far from campus are budget-matching homes?</h3><p>Selected campus · inclusive budget · at least the selected bedroom count · standard price scope</p></div></div>
           <div class="question-controls">
             <label>Campus area <select id="q10-campus"></select></label>
-            <label>Maximum budget <input id="q10-budget" type="number" min="1000" step="1" value="500000"></label>
+            <label>Maximum budget <input id="q10-budget" type="number" min="0" step="1" value="500000"></label>
             <label>Minimum bedrooms <select id="q10-beds"></select></label>
           </div>
           <p class="answer" id="q10-answer">Choose a campus, budget, and bedroom minimum to calculate.</p>
@@ -245,7 +245,7 @@
           <p>Interpretations are grounded in the values and limitations of this collection.</p>
         </div>
         <article class="insight-card">
-          <div class="question-title"><span>P1</span><div><h3>Impossible prices can distort averages</h3><p>Data quality · price values below $1,000 or above $5 million</p></div></div>
+          <div class="question-title"><span>P1</span><div><h3>Price outliers can distort averages</h3><p>Data quality · effects of the $10,000–$5,000,000 analysis scope</p></div></div>
           <p class="answer" id="p1-answer">Calculating the effect from the source rows…</p>
           <div class="chart-container"><div id="p1-chart"></div></div>
           <div id="p1-table"></div>
@@ -262,8 +262,8 @@
           <div><p class="eyebrow">Reproducibility</p><h2 id="methods-title">Data &amp; methods</h2></div>
         </div>
         <div class="methods-grid">
-          <article><h3>Price scope</h3><p>For price analyses, the standard valid-price range is $1,000 through $5,000,000 inclusive. Q2 explicitly uses all rows; Q3 compares all rows with $10,000–$5,000,000 inclusive; Q9 uses all rows with a sale date. Q7–Q8 and Q10 enforce the stated price scope even when a visitor enters a wider maximum.</p></article>
-          <article><h3>Dates &amp; missing values</h3><p>Days on market is the number of days from list_date to contract_date, never sale_date to list_date. A missing date is excluded from DOM calculations, not treated as zero. Q5 and Q8 use only rows with both dates. In feature filters, blank garage, basement, or fireplace values are “Unknown.” Other missing values are excluded only when a calculation requires that field.</p></article>
+          <article><h3>Price scope</h3><p>Unless a question says otherwise, valid sale prices run from $10,000 through $5,000,000 inclusive. This is an analysis scope, not a claim that every excluded sale is erroneous. Q2 uses all rows; Q3 compares all rows with the valid-price range; Q9 uses all rows with a sale date. Q1, Q4–Q8, and Q10 use valid prices, including when a visitor enters a wider maximum for Q8 or Q10.</p></article>
+          <article><h3>Dates &amp; missing values</h3><p>Days on market is the number of days from list_date to contract_date, never sale_date to list_date. A missing date is excluded from DOM calculations, not treated as zero. Q5 and Q8 require both dates and a valid price. Q9 uses all recorded sale dates regardless of price. In feature filters, blank garage, basement, or fireplace values are “Unknown.” Other missing values are excluded only when a calculation requires that field.</p></article>
           <article><h3>Campus areas &amp; map</h3><p>Campus groups use the dataset’s <code>university</code> assignment, based on the nearest reference landmark. The map uses each city’s median recorded latitude and longitude; it does not imply the plotted point is a campus coordinate. Campus distance is straight-line miles as recorded in <code>miles_to_campus</code>.</p></article>
           <article><h3>Source &amp; independent check</h3><p>College-town home sales dataset, version 1.0 (2026). University of Illinois-Deloitte Foundation Center for Business Emerging Technologies. Data collected March 2026. Recalculate fixed answers and sample interactive settings with <code>python3 scripts/analyze_home_sales.py</code>; the script reads the original CSV and prints a JSON reference.</p></article>
         </div>
