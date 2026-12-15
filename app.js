@@ -383,9 +383,10 @@ function distanceHistogram(rows, medianValue) {
   if (!rows.length) return `<p class="empty-state">No sales match these settings.</p>`;
   const values = rows.map(row => row.miles).filter(Number.isFinite);
   if (!values.length) return `<p class="empty-state">No matching sales have a recorded campus distance.</p>`;
-  const binCount = 12;
   const min = 0;
-  const max = Math.ceil(Math.max(...values) / 2) * 2;
+  const max = Math.max(2, Math.ceil(Math.max(...values) / 2) * 2);
+  const binWidth = 2;
+  const binCount = Math.ceil((max - min) / binWidth);
   const width = 920;
   const height = 380;
   const left = 70;
@@ -394,7 +395,6 @@ function distanceHistogram(rows, medianValue) {
   const bottom = 65;
   const plotW = width - left - right;
   const plotH = height - top - bottom;
-  const binWidth = (max - min) / binCount || 1;
   const bins = Array.from({ length: binCount }, () => 0);
   values.forEach(value => bins[Math.min(binCount - 1, Math.floor((value - min) / binWidth))] += 1);
   const yMax = Math.max(...bins, 1);
@@ -409,8 +409,12 @@ function distanceHistogram(rows, medianValue) {
     const barH = count / yMax * plotH;
     const x = left + index * band + band * 0.08;
     svg += `<rect class="bar-mark" x="${x}" y="${top + plotH - barH}" width="${band * 0.84}" height="${barH}" rx="3"><title>${(min + index * binWidth).toFixed(1)}–${(min + (index + 1) * binWidth).toFixed(1)} miles: ${count} sales</title></rect>`;
-    svg += `<text class="tick-label" x="${x + band * 0.42}" y="${height - bottom + 18}" text-anchor="middle">${(min + index * binWidth).toFixed(0)}</text>`;
   });
+  for (let tick = 0; tick <= binCount; tick += 1) {
+    const tickX = left + tick * band;
+    const anchor = tick === 0 ? "start" : tick === binCount ? "end" : "middle";
+    svg += `<text class="tick-label" x="${tickX}" y="${height - bottom + 18}" text-anchor="${anchor}">${tick * binWidth}</text>`;
+  }
   const medianX = left + (medianValue - min) / (max - min || 1) * plotW;
   svg += `<line class="median-line" x1="${medianX}" y1="${top}" x2="${medianX}" y2="${top + plotH}"><title>Median distance: ${PERCENT.format(medianValue)} miles</title></line>`;
   svg += `<text class="median-label" x="${Math.min(medianX + 7, left + plotW - 10)}" y="${top + 15}">Median ${PERCENT.format(medianValue)} mi</text>`;
@@ -812,7 +816,7 @@ function mapSvg(rows) {
     [-117.0, 49.0], [-120.0, 49.0], [-123.0, 48.5]
   ];
   const polygon = outline.map(([longitude, latitude]) => `${x(longitude)},${y(latitude)}`).join(" ");
-  let svg = `<svg class="map-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Map of the contiguous United States showing the 18 dataset cities at median recorded coordinates"><title>College-town city locations</title><path class="map-land" d="M${polygon} Z"/>`;
+  let svg = `<svg class="map-svg" viewBox="0 0 ${width} ${height}" role="group" aria-label="Map of the contiguous United States showing cities at median recorded coordinates"><title>College-town city locations</title><path class="map-land" d="M${polygon} Z"/>`;
   for (let latitude = 30; latitude <= 45; latitude += 5) {
     svg += `<line class="map-grid" x1="${x(-126)}" y1="${y(latitude)}" x2="${x(-66)}" y2="${y(latitude)}"/>`;
   }
@@ -918,6 +922,11 @@ function applyUrlState() {
   for (const [key, parameter] of Object.entries(selectParams)) {
     if (params.has(parameter) && [...selectElements[key].options].some(option => option.value === params.get(parameter))) {
       selectElements[key].value = params.get(parameter);
+    }
+    const sortKey = params.get("sort");
+    if (["city", "sales", "median", "dom"].includes(sortKey)) {
+      tableSort.key = sortKey;
+      tableSort.direction = params.get("sortDir") === "asc" ? 1 : -1;
     }
   }
   const assignments = [
@@ -1042,6 +1051,10 @@ function writeUrlState() {
   questionSettings.forEach(([key, value]) => {
     if (value !== "") params.set(key, value);
   });
+  if (tableSort.key !== "sales" || tableSort.direction !== -1) {
+    params.set("sort", tableSort.key);
+    params.set("sortDir", tableSort.direction === 1 ? "asc" : "desc");
+  }
   const theme = document.documentElement.dataset.theme;
   if (theme === "dark") params.set("theme", "dark");
   const query = params.toString();
@@ -1100,7 +1113,7 @@ function renderComparison() {
 function renderMap(rows) {
   const container = document.getElementById("city-map");
   const cities = cityCoordinateGroups(rows).sort((a, b) => a.city.localeCompare(b.city));
-  container.innerHTML = `${mapSvg(rows)}<div class="map-key" aria-label="Select a city"><span class="map-key-label">Choose a city</span>${cities.map(city => `<button type="button" class="map-city-button" data-city="${escapeHtml(city.city)}">${escapeHtml(city.city)}, ${escapeHtml(city.state)}</button>`).join("")}</div>`;
+  container.innerHTML = `${mapSvg(rows)}<div class="map-key" role="group" aria-label="Filter map and data by city"><span class="map-key-label">Choose a city</span>${cities.map(city => `<button type="button" class="map-city-button" data-city="${escapeHtml(city.city)}">${escapeHtml(city.city)}, ${escapeHtml(city.state)}</button>`).join("")}</div>`;
   const markers = [...container.querySelectorAll(".map-marker"), ...container.querySelectorAll(".map-city-button")];
   markers.forEach(marker => {
     const selectCity = () => {
@@ -1126,7 +1139,7 @@ function markActiveMapCity() {
   document.querySelectorAll("#city-map [data-city]").forEach(marker => {
     const active = marker.dataset.city === activeCity;
     marker.classList.toggle("is-selected", active);
-    if (marker.classList.contains("map-city-button")) marker.setAttribute("aria-pressed", String(active));
+    marker.setAttribute("aria-pressed", String(active));
   });
 }
 
@@ -1146,6 +1159,7 @@ function setTheme(theme, updateUrl = true) {
   const dark = theme === "dark";
   document.getElementById("theme-toggle").setAttribute("aria-pressed", String(dark));
   document.getElementById("theme-label").textContent = dark ? "Light mode" : "Dark mode";
+  document.getElementById("theme-icon").textContent = dark ? "☼" : "☾";
   document.querySelector('meta[name="theme-color"]').content = dark ? "#17231f" : "#f4f2ec";
   if (updateUrl && sales.length) writeUrlState();
 }
